@@ -20,7 +20,10 @@ network, works fully offline.
   `W`/`S` (or arrow keys) raise and lower it between 0.4 m and 9 m. Different
   species live at different depths.
 - **Hook** — a tempted fish swims over, nibbles (watch the bobber dip), then bites
-  with a `!` and a shrinking timing ring. Press `SPACE` inside the window.
+  with a `!` and a shrinking timing ring. Press `SPACE` inside the window. Strike
+  early in the window for a **PERFECT hook**: consecutive perfects build a combo
+  streak that multiplies coin payouts up to ×3, while a late strike or a lost fish
+  breaks the streak.
 - **Reel** — hold `SPACE` to wind the fish in while the tension meter climbs.
   When the fish telegraphs and **surges**, release or the line snaps; let the line
   go slack too long and the hook shakes free. Strong fish leap out of the water
@@ -38,6 +41,16 @@ network, works fully offline.
 - **A living day** — dawn, noon, golden hour and a starry night roll by in about
   six minutes; weather shifts between clear, cloudy and light rain (rain makes
   perch bold and dimples the surface). Morning fog drifts over the water.
+- **Storms and the boss** — now and then a storm front rolls over the lake:
+  forked lightning, thunder, wind-blown spray and heavy waves, and every fish
+  bites bolder. Storms are also when the **Emberback Leviathan** hunts — a huge
+  ember-spiked boss fish (18–34 kg) that charges almost any bait and fights in
+  three enraging phases, surging faster as its health bar drains. Land it for a
+  headline payout and a tournament swing; lose it and the trench keeps it a while.
+- **Daily tournament** — you fish against four rival anglers (Mara, Old Finn,
+  Suki, Bram) who keep scoring while you fish. Every catch earns points for
+  weight and rarity, the boss is worth a bonus, and the live standings ride in
+  the HUD pill and under the catch journal. The day ends with your final rank.
 - **Economy** — catches pay coins by species and weight. Spend them in the shop
   on better bait (Earthworm → Golden Lure), a stronger rod, tougher line, and a
   night lamp that draws nocturnal fish. The journal records counts and personal
@@ -59,5 +72,7 @@ Screenshot scenes are deterministic: `?shot=catch|reel|journal|cast&seed=1`.
 
 `game/src/` is split into single-purpose modules: `config`, `species`, `world`
 (time/weather/palette), `fish` (behaviour AI), `cast` (aim/charge/bait/particles),
-`reel` (the tension fight), `economy` (journal/shop/quests/save), `audio`,
-`input`, `render-sky`, `render-water`, `render-fish`, `hud`, `shots`, `main`.
+`reel` (the tension fight and boss phases), `events` (storm lightning, the
+Emberback boss, perfect-hook combo, daily tournament), `economy`
+(journal/shop/quests/save), `audio`, `input`, `render-sky`, `render-water`,
+`render-fish`, `hud`, `shots`, `main`.
