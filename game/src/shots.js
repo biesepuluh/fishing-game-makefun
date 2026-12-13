@@ -8,6 +8,7 @@ import { SURFACE_Y } from './config.js';
 import { spawnFish } from './fish.js';
 import { spawnBubbles, spawnRipple, spawnSparkles, spawnSplash } from './cast.js';
 import { maxTension } from './economy.js';
+import { ensureEventState, maybeSummonBoss } from './events.js';
 
 function place(G, speciesId, x, y, dir, scale, phase) {
   const fish = spawnFish(G, speciesId, x);
@@ -39,11 +40,33 @@ function baseState(G) {
     pike: { count: 1, best: 9.8 },
     goldencarp: { count: 1, best: 8.4 },
   };
+  ensureEventState(G);
+  G.combo = { streak: 3, best: 5, lastGrade: 'PERFECT', gradeT: G.t - 0.35 };
+  G.tournament = {
+    points: 1315,
+    rank: 1,
+    rivals: [
+      { name: 'Mara the Patient', points: 1180, pace: 0.55 },
+      { name: 'Old Finn', points: 1045, pace: 0.77 },
+      { name: 'Suki Castsfar', points: 920, pace: 0.99 },
+      { name: 'Bram Bottomline', points: 760, pace: 1.21 },
+    ],
+  };
+  G.storm = { flash: 0, boltX: 1120, boltSeed: 424242, nextBoltT: 99 };
+  G.boss = { fishId: null, defeated: 0, nextAt: 0, announced: false };
 }
 
 function stageCatch(G) {
+  // The cover: golden hour, but a storm has rolled over it — and the
+  // Emberback Leviathan is breaching on the line, mid perfect-hook
+  // streak, with the tournament lead on the board.
   G.hour = 17.55;
-  G.weather = 'clear';
+  G.weather = 'storm';
+  G.coins = 2480;
+  G.caught = 13;
+  G.storm.flash = 0.92;
+  G.storm.boltX = 1160;
+  G.quest = { kind: 'species', speciesId: 'trout', need: 3, reward: 150, text: 'Catch 3 Trout', progress: 2, done: false };
   place(G, 'koi', 560, 430, 1, 1.05, 2.1);
   place(G, 'trout', 980, 392, -1, 0.95, 4.0);
   place(G, 'trout', 1064, 428, -1, 0.85, 5.2);
@@ -52,32 +75,39 @@ function stageCatch(G) {
   place(G, 'catfish', 1010, 624, -1, 1.1, 0.6);
   place(G, 'perch', 470, 560, 1, 0.9, 2.8);
 
-  const carp = place(G, 'goldencarp', 882, 266, -1, 1.55, 3.1);
-  carp.state = 'hooked';
-  carp.struggle = 0.8;
-  carp.leap = { t: 0.34, dur: 0.72, fromX: 884, fromY: 336 };
-  carp.leapAngle = -0.22;
-  G.hooked = carp;
+  const boss = maybeSummonBoss(G);
+  G.toast = null; // the banner carries the announcement in this frame
+  boss.x = 1002;
+  boss.y = 260;
+  boss.dir = -1;
+  boss.scale = 1.62;
+  boss.phase = 3.1;
+  boss.state = 'hooked';
+  boss.struggle = 1;
+  boss.leap = { t: 0.36, dur: 0.8, fromX: 990, fromY: 348 };
+  boss.leapAngle = -0.4;
+  G.hooked = boss;
   G.phase = 'fight';
   G.fight = {
-    progress: 0.78, tension: maxTension(G) * 0.52, slackT: 0,
-    surgeState: 'calm', surgeT: 2, startX: 980, startY: 420,
-    clickT: 0, leapT: 2, elapsed: 6,
+    progress: 0.74, tension: maxTension(G) * 0.76, slackT: 0,
+    surgeState: 'telegraph', surgeT: 0.4, startX: 1060, startY: 520,
+    clickT: 0, leapT: 2, elapsed: 11, bossPhase: 3,
   };
-  G.rodBend = 0.92;
-  G.bendTarget = carp;
+  G.rodBend = 1.08;
+  G.bendTarget = boss;
   G.banner = {
-    title: 'GOLDEN CARP!',
-    sub: '8.4 kg · +612 coins · Legendary',
-    color: '#ffc93c',
+    title: '⚡ EMBERBACK LEVIATHAN!',
+    sub: '24.6 kg · BOSS · combo x1.75 · 🏆 tournament #1',
+    color: '#ffb36b',
+    x: 752, y: 122, w: 544,
     start: G.t - 0.6,
     until: G.t + 99,
   };
-  spawnSplash(G, 902, SURFACE_Y, 1.5);
-  spawnSplash(G, 846, SURFACE_Y, 0.9);
-  spawnRipple(G, 882, true);
-  spawnRipple(G, 882, false);
-  spawnSparkles(G, 882, 260, 22);
+  spawnSplash(G, 1046, SURFACE_Y, 1.9);
+  spawnSplash(G, 952, SURFACE_Y, 1.2);
+  spawnRipple(G, 1002, true);
+  spawnRipple(G, 1002, false);
+  spawnSparkles(G, 1002, 248, 26);
   // Freeze the droplets mid-flight, arcing off the carp's body.
   for (const p of G.particles) {
     if (p.color === '210,240,255') {
@@ -90,7 +120,13 @@ function stageCatch(G) {
 
 function stageReel(G) {
   G.hour = 19.55;
-  G.weather = 'cloudy';
+  G.weather = 'storm';
+  G.storm.flash = 0.8;
+  G.storm.boltX = 612;
+  G.combo.streak = 2;
+  G.combo.gradeT = -99;
+  G.tournament.points = 980;
+  G.tournament.rank = 2;
   G.coins = 860;
   G.caught = 9;
   place(G, 'sturgeon', 548, 596, 1, 1.08, 1.1);
@@ -125,6 +161,8 @@ function stageReel(G) {
 function stageJournal(G) {
   G.hour = 21.6;
   G.weather = 'rain';
+  G.journal.sturgeon = { count: 1, best: 24.6 };
+  G.dayBest = { speciesId: 'sturgeon', weightKg: 24.6 };
   place(G, 'mooneel', 880, 540, -1, 1.15, 2.6);
   place(G, 'catfish', 560, 626, 1, 1.1, 1.2);
   place(G, 'bluegill', 700, 440, 1, 0.9, 3.0);
@@ -135,6 +173,10 @@ function stageJournal(G) {
 function stageCast(G) {
   G.hour = 7.05;
   G.weather = 'clear';
+  G.combo.streak = 1;
+  G.combo.gradeT = -99;
+  G.tournament.points = 640;
+  G.tournament.rank = 3;
   G.coins = 340;
   G.caught = 5;
   G.day = 2;

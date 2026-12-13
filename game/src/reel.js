@@ -65,9 +65,28 @@ export function updateFight(G, dt, holding) {
   return null;
 }
 
+// The Emberback fights in three tempers. Each third of its stamina
+// you burn makes the next phase surge sooner and harder, announced
+// so the player can feel the fight change gears.
+function updateBossPhase(G) {
+  const fish = G.hooked;
+  if (!fish || !fish.boss) return 1;
+  const phase = G.fight.progress > 0.66 ? 3 : G.fight.progress > 0.33 ? 2 : 1;
+  if (phase !== (G.fight.bossPhase || 1)) {
+    G.fight.bossPhase = phase;
+    G.toast = {
+      text: phase === 2 ? '🔥 The Emberback ENRAGES — surges come faster!' : '🔥 FINAL PHASE — hold on, it is nearly yours!',
+      until: G.t + 3.2,
+    };
+    spawnBubbles(G, fish.x, fish.y, 26);
+  }
+  return phase;
+}
+
 function updateSurgeCycle(G, dt) {
   const fight = G.fight;
-  fight.surgeT -= dt;
+  const bossPhase = updateBossPhase(G);
+  fight.surgeT -= dt * (1 + (bossPhase - 1) * 0.45);
   if (fight.surgeT > 0) return;
   if (fight.surgeState === 'calm') {
     fight.surgeState = 'telegraph';

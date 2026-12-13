@@ -10,6 +10,7 @@ import { drawFishIcon } from './render-fish.js';
 import { fishStamina, tensionFraction } from './reel.js';
 import { aimAngleDeg } from './cast.js';
 import { isMuted } from './audio.js';
+import { comboMultiplier, ensureEventState, tournamentStandings } from './events.js';
 
 const PANEL_BG = 'rgba(10,22,38,0.78)';
 const PANEL_EDGE = 'rgba(160,205,240,0.35)';
@@ -24,9 +25,12 @@ function pill(ctx, x, y, w, h) {
 }
 
 export function drawHud(ctx, G) {
+  ensureEventState(G);
   G.buttons = [];
   drawTopBar(ctx, G);
   drawQuestPill(ctx, G);
+  drawEventPills(ctx, G);
+  drawHookGradeFlash(ctx, G);
   drawHelpPanel(ctx, G);
   if (G.phase === 'idle') drawAimHint(ctx, G);
   if (G.phase === 'charge') drawPowerMeter(ctx, G);
@@ -90,6 +94,45 @@ function drawQuestPill(ctx, G) {
   pill(ctx, 14, 66, wdt, 38);
   drawText(ctx, '★', 36, 86, 19, '#ffd65a', 'center');
   drawText(ctx, text, 54, 86, 18, G.quest.done ? '#9fe8a8' : '#eaf4ff');
+}
+
+// Combo streak and tournament standing: the two scores that make
+// every cast matter beyond the fish on the line.
+function drawEventPills(ctx, G) {
+  if (G.panel) return;
+  const streak = G.combo.streak;
+  const mult = comboMultiplier(G).toFixed(2).replace(/0$/, '');
+  const tourney = G.tournament;
+  const leader = tournamentStandings(G)[0];
+  const comboPart = streak > 0 ? `🔥 PERFECT x${streak} · coins x${mult}` : '🔥 Perfect-hook streak: —';
+  const tourneyPart = `🏆 #${tourney.rank}/5 · ${tourney.points} pts` +
+    (leader.you ? ' · leading!' : ` · leader ${leader.points}`);
+  const text = `${comboPart} · ${tourneyPart}`;
+  const wdt = text.length * 9.8 + 40;
+  const x = W / 2 - wdt / 2;
+  pill(ctx, x, 538, wdt, 38);
+  if (streak > 0) {
+    ctx.strokeStyle = 'rgba(255,150,60,0.85)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, x, 538, wdt, 38, 19);
+    ctx.stroke();
+  }
+  drawText(ctx, text, W / 2, 558, 17.5, streak > 0 ? '#ffd9a8' : '#cfe4f4', 'center');
+}
+
+// The grade of the last hook strike, flashed big for a heartbeat.
+function drawHookGradeFlash(ctx, G) {
+  const age = G.t - G.combo.gradeT;
+  if (!G.combo.lastGrade || age < 0 || age > 1.25 || G.panel) return;
+  const grade = G.combo.lastGrade;
+  const color = grade === 'PERFECT' ? '#ffd65a' : grade === 'GREAT' ? '#9fe8a8' : '#bfe0f8';
+  const rise = age * 26;
+  ctx.globalAlpha = clamp(1.25 - age, 0, 1);
+  drawOutlinedText(ctx, `${grade} HOOK!`, W / 2, 236 - rise, grade === 'PERFECT' ? 46 : 36, color);
+  if (grade === 'PERFECT' && G.combo.streak > 1) {
+    drawOutlinedText(ctx, `streak x${G.combo.streak} · coins x${comboMultiplier(G).toFixed(2)}`, W / 2, 272 - rise, 24, '#ffb36b');
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawHelpPanel(ctx, G) {
@@ -188,17 +231,42 @@ function drawFightMeters(ctx, G) {
   const x = W / 2 - 280;
   const wdt = 560;
 
-  // Fish name + stamina.
-  drawOutlinedText(ctx, `${fish.sp.name}  ·  stamina`, W / 2, 592, 24, '#ffffff');
-  roundRect(ctx, x, 608, wdt, 16, 8);
-  ctx.fillStyle = 'rgba(10,22,38,0.8)';
-  ctx.fill();
-  roundRect(ctx, x + 2, 610, (wdt - 4) * fishStamina(G), 12, 6);
-  ctx.fillStyle = '#5ab0f0';
-  ctx.fill();
+  // Fish name + stamina. A boss gets a proper health bar: ember-red,
+  // with phase pips that light as its tempers change.
+  if (fish.boss) {
+    const phase = fight.bossPhase || 1;
+    drawOutlinedText(ctx, `⚡ ${fish.sp.name.toUpperCase()} · BOSS PHASE ${phase}/3`, W / 2, 590, 27, '#ffb36b');
+    roundRect(ctx, x - 6, 604, wdt + 12, 24, 12);
+    ctx.fillStyle = 'rgba(30,8,4,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,150,60,0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const hpGrad = ctx.createLinearGradient(x, 0, x + wdt, 0);
+    hpGrad.addColorStop(0, '#e03a30');
+    hpGrad.addColorStop(0.6, '#f07a2e');
+    hpGrad.addColorStop(1, '#ffc93c');
+    roundRect(ctx, x, 608, wdt * fishStamina(G), 16, 8);
+    ctx.fillStyle = hpGrad;
+    ctx.fill();
+    for (let p = 0; p < 3; p++) {
+      ctx.fillStyle = p < phase ? '#ffd65a' : 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      ctx.arc(W / 2 - 26 + p * 26, 640, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    drawOutlinedText(ctx, `${fish.sp.name}  ·  stamina`, W / 2, 592, 24, '#ffffff');
+    roundRect(ctx, x, 608, wdt, 16, 8);
+    ctx.fillStyle = 'rgba(10,22,38,0.8)';
+    ctx.fill();
+    roundRect(ctx, x + 2, 610, (wdt - 4) * fishStamina(G), 12, 6);
+    ctx.fillStyle = '#5ab0f0';
+    ctx.fill();
+  }
 
   // Tension meter with green / amber / red zones.
-  const y = 638;
+  const y = fish.boss ? 654 : 638;
   roundRect(ctx, x, y, wdt, 34, 17);
   ctx.fillStyle = 'rgba(10,22,38,0.85)';
   ctx.fill();
@@ -232,17 +300,18 @@ function drawBanner(ctx, G) {
   const banner = G.banner;
   const age = G.t - banner.start;
   const scale = age < 0.22 ? lerp(0.6, 1.08, age / 0.22) : age < 0.34 ? lerp(1.08, 1, (age - 0.22) / 0.12) : 1;
+  const wdt = banner.w || 660;
   ctx.save();
-  ctx.translate(W / 2, 162);
+  ctx.translate(banner.x || W / 2, banner.y || 162);
   ctx.scale(scale, scale);
-  roundRect(ctx, -330, -54, 660, 108, 20);
+  roundRect(ctx, -wdt / 2, -54, wdt, 108, 20);
   ctx.fillStyle = 'rgba(10,22,38,0.72)';
   ctx.fill();
   ctx.strokeStyle = banner.color;
   ctx.lineWidth = 3;
   ctx.stroke();
-  drawOutlinedText(ctx, banner.title, 0, -22, 46, banner.color);
-  drawText(ctx, banner.sub, 0, 28, 25, '#ffffff', 'center');
+  drawOutlinedText(ctx, banner.title, 0, -22, banner.title.length > 16 ? 38 : 46, banner.color);
+  drawText(ctx, banner.sub, 0, 28, banner.sub.length > 46 ? 20.5 : 25, '#ffffff', 'center');
   ctx.restore();
 }
 
@@ -266,9 +335,9 @@ export function drawJournalShopPanel(ctx, G) {
   ctx.fillStyle = 'rgba(6,14,28,0.45)';
   ctx.fillRect(0, 0, W, 720);
   const x = 118;
-  const y = 66;
+  const y = 52;
   const wdt = W - 236;
-  const hgt = 592;
+  const hgt = 624;
   roundRect(ctx, x, y, wdt, hgt, 22);
   ctx.fillStyle = 'rgba(12,28,48,0.94)';
   ctx.fill();
@@ -291,7 +360,27 @@ export function drawJournalShopPanel(ctx, G) {
 
   drawJournalRows(ctx, G, x + 30, y + 104, 500);
   drawShopRows(ctx, G, x + 566, y + 104, wdt - 596);
-  drawText(ctx, 'Golden Carp bites only at sunset · Moon Eel only at night with a lamp · J/B/Esc to close', W / 2, y + hgt - 24, 17, '#8fb8d8', 'center');
+  drawTournamentStrip(ctx, G, x + 30, y + hgt - 66, wdt - 60);
+  drawText(ctx, 'Golden Carp at sunset · Moon Eel at night · Emberback only in a storm · J/B/Esc to close', W / 2, y + hgt - 22, 16.5, '#8fb8d8', 'center');
+}
+
+// The day's tournament board, under the journal: five anglers, one
+// lake, points for weight and rarity — the boss is worth a headline.
+function drawTournamentStrip(ctx, G, x, y, wdt) {
+  roundRect(ctx, x, y, wdt, 38, 12);
+  ctx.fillStyle = 'rgba(255,201,60,0.13)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,201,60,0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  const rows = tournamentStandings(G);
+  drawText(ctx, '🏆 DAILY TOURNAMENT', x + 16, y + 20, 16.5, '#ffd98a', 'left', 900);
+  let cx = x + 232;
+  rows.forEach((row, i) => {
+    const label = `${i + 1}. ${row.you ? 'YOU' : row.name.split(' ')[0]} ${row.points}`;
+    drawText(ctx, label, cx, y + 20, 16.5, row.you ? '#ffe9a8' : '#bfe0f8', 'left', row.you ? 900 : 700);
+    cx += label.length * 9.6 + 26;
+  });
 }
 
 function drawJournalRows(ctx, G, x, y, wdt) {

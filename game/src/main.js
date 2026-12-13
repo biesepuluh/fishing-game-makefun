@@ -13,7 +13,11 @@ import {
 } from './cast.js';
 import { startFight, tensionFraction, updateFight } from './reel.js';
 import { buyUpgrade, loadProgress, newQuest, recordCatch, saveProgress } from './economy.js';
-import { initAudio, isMuted, playCatch, playCoin, playEscape, playSnap, playSplash, setMuted } from './audio.js';
+import { initAudio, isMuted, playBossSting, playCatch, playCoin, playEscape, playPerfectHook, playSnap, playSplash, setMuted } from './audio.js';
+import {
+  awardTournamentCatch, breakCombo, comboMultiplier, ensureEventState,
+  gradeHookStrike, noteBossDefeated, noteBossEscaped, resetTournament, updateEvents,
+} from './events.js';
 import { attachInput } from './input.js';
 import { drawDanglingBait, drawDockAndAngler, drawSky } from './render-sky.js';
 import {
@@ -95,6 +99,7 @@ function createGame() {
 }
 
 const G = createGame();
+ensureEventState(G);
 loadProgress(G);
 for (let i = 0; i < 15; i++) spawnFish(G);
 
@@ -126,8 +131,11 @@ function hookFish() {
   const fish = G.biteFish;
   G.biteFish = null;
   if (fish) {
+    const grade = gradeHookStrike(G);
     startFight(G, fish);
-    announce(`Hooked a ${fish.sp.name}! Hold to reel, release when it surges.`);
+    if (grade === 'PERFECT') playPerfectHook();
+    if (fish.boss) playBossSting();
+    announce(`${grade} hook on a ${fish.sp.name}! Hold to reel, release when it surges.`);
   }
 }
 
@@ -136,16 +144,29 @@ function landFish() {
   const weightKg = Math.round((fish.sp.weightKg[0] +
     Math.pow(rnd(), 1.4) * (fish.sp.weightKg[1] - fish.sp.weightKg[0])) * 10) / 10;
   const result = recordCatch(G, fish.sp, weightKg);
+  // The perfect-hook streak pays out here, and the tournament board
+  // scores the catch against the four rival anglers.
+  const mult = comboMultiplier(G);
+  const comboBonus = Math.round(result.coins * (mult - 1));
+  if (comboBonus > 0) {
+    G.coins += comboBonus;
+    G.dayCoins += comboBonus;
+  }
+  const tourney = awardTournamentCatch(G, fish.sp, weightKg, Boolean(fish.boss));
+  if (fish.boss) noteBossDefeated(G);
+  const totalCoins = result.coins + comboBonus;
   G.phase = 'caught';
   G.caughtFish = fish;
   G.caughtT = 0;
   fish.state = 'caught';
   fish.leap = { t: 0, dur: 1.15, fromX: fish.x, fromY: fish.y };
   G.banner = {
-    title: `${fish.sp.name.toUpperCase()}!`,
-    sub: `${weightKg.toFixed(1)} kg · +${result.coins} coins · ${fish.sp.rarity}` +
-      (result.isNew ? ' · NEW in journal!' : result.isRecord ? ' · personal best!' : ''),
-    color: ['#dff2ff', '#9fe8a8', '#8fd0ff', '#d8a8ff', '#ffc93c', '#9fe8ff'][fish.sp.rarityTier],
+    title: fish.boss ? '⚡ BOSS LANDED!' : `${fish.sp.name.toUpperCase()}!`,
+    sub: `${weightKg.toFixed(1)} kg · +${totalCoins} coins` +
+      (comboBonus > 0 ? ` (combo x${mult.toFixed(2)})` : '') +
+      ` · ${fish.sp.rarity} · 🏆 +${tourney.points} pts (#${tourney.rank})` +
+      (result.isNew && !fish.boss ? ' · NEW in journal!' : result.isRecord && !fish.boss ? ' · personal best!' : ''),
+    color: fish.boss ? '#ffb36b' : ['#dff2ff', '#9fe8a8', '#8fd0ff', '#d8a8ff', '#ffc93c', '#9fe8ff'][fish.sp.rarityTier],
     start: G.t,
     until: G.t + 3.4,
   };
@@ -154,11 +175,13 @@ function landFish() {
   playSplash(true);
   playCatch(fish.sp.rarityTier >= 2);
   setTimeout(() => playCoin(), 350);
-  announce(`Caught a ${fish.sp.name}, ${weightKg.toFixed(1)} kilograms, worth ${result.coins} coins.`);
+  announce(`Caught a ${fish.sp.name}, ${weightKg.toFixed(1)} kilograms, worth ${totalCoins} coins. Tournament rank ${tourney.rank}.`);
 }
 
 function loseFish(reason) {
   const fish = G.hooked;
+  breakCombo(G);
+  if (fish && fish.boss) noteBossEscaped(G);
   G.hooked = null;
   G.fight = null;
   G.phase = 'idle';
@@ -178,11 +201,13 @@ function endOfDay() {
   const best = G.dayBest ? `${G.dayBest.weightKg.toFixed(1)} kg best catch` : 'no catches';
   G.banner = {
     title: `DAY ${G.day} COMPLETE`,
-    sub: `${G.dayCaught} fish · ${G.dayCoins} coins earned · ${best}`,
+    sub: `${G.dayCaught} fish · ${G.dayCoins} coins · ${best} · 🏆 tournament #${G.tournament.rank} (${G.tournament.points} pts)`,
     color: '#ffd98a',
     start: G.t,
     until: G.t + 4.5,
   };
+  resetTournament(G);
+  breakCombo(G);
   G.day += 1;
   G.dayCoins = 0;
   G.dayCaught = 0;
@@ -202,6 +227,8 @@ function restartDay() {
   G.dayCaught = 0;
   G.dayBest = null;
   G.quest = newQuest();
+  resetTournament(G);
+  breakCombo(G);
   G.toast = { text: 'A fresh morning on the lake.', until: G.t + 2.6 };
 }
 
@@ -244,6 +271,7 @@ function update(dt) {
   if (G.panel) return; // the lake waits while you read the journal
 
   if (advanceWorld(G, dt) === 'newday') endOfDay();
+  updateEvents(G, dt);
   maintainPopulation(G);
   updateFish(G, dt);
 
@@ -260,6 +288,7 @@ function update(dt) {
   } else if (G.phase === 'bite') {
     G.biteWindow -= dt;
     if (G.biteWindow <= 0) {
+      breakCombo(G);
       scareFish(G, G.biteFish);
       G.biteFish = null;
       G.phase = 'wait';

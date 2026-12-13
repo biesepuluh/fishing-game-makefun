@@ -99,3 +99,16 @@ export const playCatch = (rare = false) => {
 };
 export const playQuestDone = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.16, null, i * 0.09));
 export const playBuy = () => { playCoin(); tone(1047, 0.2, 'sine', 0.12, null, 0.12); };
+
+// Storm thunder: a crack up top, then a long low rumble rolling away.
+export const playThunder = () => {
+  noiseBurst(0.28, 2600, 0.2, 'highpass');
+  noiseBurst(1.6, 160, 0.34);
+  tone(58, 1.4, 'sine', 0.22, 38, 0.08);
+};
+
+// The boss announces itself with three low drum-heartbeats.
+export const playBossSting = () => [98, 98, 147].forEach((f, i) => tone(f, 0.42, 'triangle', 0.26, f * 0.8, i * 0.24));
+
+// A perfect hook rings one bright bell above the ordinary hook sound.
+export const playPerfectHook = () => { tone(2093, 0.3, 'sine', 0.2); tone(3136, 0.36, 'sine', 0.12, null, 0.06); };

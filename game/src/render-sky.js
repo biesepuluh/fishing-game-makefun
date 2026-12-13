@@ -18,6 +18,7 @@ export function drawSky(ctx, G, pal) {
   if (pal.stars > 0.03) drawStars(ctx, G, pal.stars);
   drawSunAndMoon(ctx, G, pal);
   drawClouds(ctx, G, pal);
+  drawLightning(ctx, G);
   drawMountains(ctx, pal);
   drawBirds(ctx, G, pal);
 }
@@ -69,7 +70,8 @@ function drawSunAndMoon(ctx, G, pal) {
 
 function drawClouds(ctx, G, pal) {
   const count = G.weather === 'clear' ? 5 : G.weather === 'cloudy' ? 9 : 11;
-  const tint = G.weather === 'rain' ? mixRgb(pal.sky[0], [70, 82, 100], 0.55)
+  const tint = G.weather === 'storm' ? mixRgb(pal.sky[0], [34, 40, 58], 0.72)
+    : G.weather === 'rain' ? mixRgb(pal.sky[0], [70, 82, 100], 0.55)
     : mixRgb(pal.sky[2], [255, 255, 255], G.hour > 16.5 && G.hour < 19.5 ? 0.38 : 0.55);
   for (let i = 0; i < Math.min(count, G.clouds.length); i++) {
     const cloud = G.clouds[i];
@@ -81,6 +83,53 @@ function drawClouds(ctx, G, pal) {
       ctx.fill();
     }
   }
+}
+
+// A forked lightning bolt, re-rolled from a seed each strike so the
+// same flash holds its shape while it fades. The flash value lives on
+// G.storm and is ticked by the events system.
+export function drawLightning(ctx, G) {
+  const storm = G.storm;
+  if (!storm || storm.flash <= 0.03) return;
+  let seed = storm.boltSeed || 7;
+  const nextRand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const alpha = Math.min(1, storm.flash);
+  // Sky-wide flash wash first, then the bolt itself.
+  ctx.fillStyle = `rgba(210,228,255,${(alpha * 0.34).toFixed(3)})`;
+  ctx.fillRect(0, 0, W, SURFACE_Y);
+  const segments = [];
+  let x = storm.boltX;
+  let y = 18;
+  segments.push([x, y]);
+  while (y < SURFACE_Y - 26) {
+    y += 30 + nextRand() * 34;
+    x += (nextRand() - 0.42) * 74;
+    segments.push([x, Math.min(y, SURFACE_Y - 8)]);
+  }
+  const strokeBolt = (width, style) => {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(segments[0][0], segments[0][1]);
+    for (const [sx, sy] of segments.slice(1)) ctx.lineTo(sx, sy);
+    ctx.stroke();
+  };
+  strokeBolt(11, `rgba(150,190,255,${(alpha * 0.4).toFixed(3)})`);
+  strokeBolt(4.6, `rgba(235,245,255,${alpha.toFixed(3)})`);
+  // One fork splitting off mid-bolt toward the pines.
+  const forkAt = segments[Math.floor(segments.length / 2)];
+  ctx.strokeStyle = `rgba(220,238,255,${(alpha * 0.85).toFixed(3)})`;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(forkAt[0], forkAt[1]);
+  ctx.lineTo(forkAt[0] + 62, forkAt[1] + 44);
+  ctx.lineTo(forkAt[0] + 44, forkAt[1] + 92);
+  ctx.stroke();
 }
 
 const FAR_PEAKS = [[-40, 300], [90, 196], [190, 262], [310, 168], [430, 248], [560, 150], [690, 240], [820, 176], [950, 256], [1080, 164], [1200, 246], [1330, 196], [1330, 300]];

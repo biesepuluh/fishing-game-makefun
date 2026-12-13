@@ -6,8 +6,8 @@
 import { clamp, hexRgb, lerp, mixRgb, rnd } from './config.js';
 
 export const DAY_SECONDS = 360; // one full day-night cycle
-export const WEATHERS = ['clear', 'cloudy', 'rain'];
-export const WEATHER_LABEL = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Light rain' };
+export const WEATHERS = ['clear', 'cloudy', 'rain', 'storm'];
+export const WEATHER_LABEL = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Light rain', storm: '⚡ STORM' };
 
 // Palette keyframes by hour: sky top/mid/bottom, water top/bottom,
 // mountain silhouettes, sun glow colour, star visibility, scene darkness.
@@ -41,7 +41,7 @@ export function paletteAt(hour, weather) {
     dark: lerp(a.dark, b.dark, t),
   };
   // Grey the whole scene down when the weather closes in.
-  const grey = weather === 'rain' ? 0.42 : weather === 'cloudy' ? 0.22 : 0;
+  const grey = weather === 'storm' ? 0.52 : weather === 'rain' ? 0.42 : weather === 'cloudy' ? 0.22 : 0;
   if (grey > 0) {
     const greyOf = (c) => { const v = (c[0] + c[1] + c[2]) / 3; return mixRgb(c, [v * 0.92, v * 0.97, v * 1.08], grey); };
     pal.sky = pal.sky.map(greyOf);
@@ -80,9 +80,14 @@ export function advanceWorld(G, dt) {
   G.hour = (G.hour + (dt * 24) / DAY_SECONDS) % 24;
   G.weatherT -= dt;
   if (G.weatherT <= 0) {
-    G.weatherT = rnd(50, 110);
     const roll = rnd();
-    G.weather = roll < 0.52 ? 'clear' : roll < 0.8 ? 'cloudy' : 'rain';
+    // Storms are the lake's rare big weather: short, dark, electric,
+    // and the only time the Emberback Leviathan comes up to hunt.
+    G.weather = roll < 0.46 ? 'clear' : roll < 0.72 ? 'cloudy' : roll < 0.9 ? 'rain' : 'storm';
+    G.weatherT = G.weather === 'storm' ? rnd(38, 60) : rnd(50, 110);
+    if (G.weather === 'storm') {
+      G.toast = { text: '⚡ A storm front rolls over the lake…', until: G.t + 3.6 };
+    }
   }
   return before > 20 && G.hour < 4 ? 'newday' : null;
 }

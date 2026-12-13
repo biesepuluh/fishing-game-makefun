@@ -20,6 +20,7 @@ export function drawFish(ctx, fish, t, alpha = 1) {
 
   if (sp.id === 'mooneel') drawEel(ctx, sp, L, fish.phase, t);
   else drawBodyFish(ctx, sp, L, Hh, wag, fish.phase, t);
+  if (fish.boss) drawBossEmberback(ctx, L, Hh, t);
   ctx.restore();
 }
 
@@ -297,6 +298,57 @@ function drawEel(ctx, sp, L, phase, t) {
   ctx.arc(L * 0.47, headY + 2, 2.4, 0, Math.PI * 2);
   ctx.fill();
   void t;
+}
+
+// The Emberback's namesake: a ridge of ember-lit dorsal spikes and a
+// cracked, glowing back, so the boss reads as a boss at any size —
+// and unmistakably when it breaches beside the dock.
+function drawBossEmberback(ctx, L, Hh, t) {
+  const pulse = 0.72 + Math.sin(t * 5.2) * 0.28;
+  // Ember glow seeping between the back plates.
+  const glow = ctx.createRadialGradient(0, -Hh * 0.34, 4, 0, -Hh * 0.34, L * 0.52);
+  glow.addColorStop(0, `rgba(255,138,60,${(0.5 * pulse).toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(255,90,40,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.ellipse(0, -Hh * 0.3, L * 0.52, Hh * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Dorsal spikes, tallest over the shoulders.
+  for (let i = 0; i < 7; i++) {
+    const fx = L * (0.3 - i * 0.105);
+    const baseY = -Hh * (0.46 - Math.abs(i - 2) * 0.045);
+    const spikeH = Hh * (0.95 - Math.abs(i - 2) * 0.13);
+    const grad = ctx.createLinearGradient(fx, baseY, fx, baseY - spikeH);
+    grad.addColorStop(0, '#3a1a0c');
+    grad.addColorStop(0.72, '#8a3b1e');
+    grad.addColorStop(1, `rgba(255,${150 + Math.round(60 * pulse)},70,1)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(fx - L * 0.045, baseY + 2);
+    ctx.quadraticCurveTo(fx - L * 0.01, baseY - spikeH * 0.7, fx + L * 0.028, baseY - spikeH);
+    ctx.quadraticCurveTo(fx + L * 0.035, baseY - spikeH * 0.45, fx + L * 0.05, baseY + 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Glowing cracks along the flank.
+  ctx.strokeStyle = `rgba(255,170,80,${(0.85 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  for (const [cx, cy, bend] of [[0.18, -0.18, 0.1], [0.02, -0.05, -0.12], [-0.16, -0.2, 0.08], [0.3, 0.02, -0.06]]) {
+    ctx.beginPath();
+    ctx.moveTo(L * cx, Hh * cy);
+    ctx.quadraticCurveTo(L * (cx + bend * 0.4), Hh * (cy + 0.16), L * (cx + bend), Hh * (cy + 0.3));
+    ctx.stroke();
+  }
+  // One furious ember eye.
+  ctx.fillStyle = '#ffd65a';
+  ctx.beginPath();
+  ctx.arc(L * 0.38, -Hh * 0.16, Hh * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2a0e04';
+  ctx.beginPath();
+  ctx.arc(L * 0.395, -Hh * 0.16, Hh * 0.055, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // A still portrait of a species, for the journal panel.

@@ -50,7 +50,7 @@ export function drawUnderwater(ctx, G, pal) {
 
 function drawGodRays(ctx, G, pal) {
   const sun = sunPosition(G.hour);
-  const strength = (sun.up ? 0.16 : 0.05) * (G.weather === 'rain' ? 0.3 : G.weather === 'cloudy' ? 0.55 : 1);
+  const strength = (sun.up ? 0.16 : 0.05) * (G.weather === 'storm' ? 0.12 : G.weather === 'rain' ? 0.3 : G.weather === 'cloudy' ? 0.55 : 1);
   if (strength <= 0.01) return;
   ctx.save();
   ctx.beginPath();
@@ -235,9 +235,10 @@ export function drawSurface(ctx, G, pal) {
   }
 
   // The wavy surface line itself, with foam flecks.
+  const waveAmp = G.weather === 'storm' ? 6.5 : 2.6;
   ctx.beginPath();
   for (let x = 330; x <= W; x += 14) {
-    const y = SURFACE_Y + Math.sin(x * 0.045 + G.t * 2.4) * 2.6 + Math.sin(x * 0.013 - G.t * 1.3) * 2;
+    const y = SURFACE_Y + Math.sin(x * 0.045 + G.t * 2.4) * waveAmp + Math.sin(x * 0.013 - G.t * 1.3) * 2;
     if (x === 330) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
@@ -306,18 +307,33 @@ export function drawBobberAndBait(ctx, G) {
 }
 
 export function drawRain(ctx, G) {
-  if (G.weather !== 'rain') return;
-  ctx.strokeStyle = 'rgba(190,220,245,0.5)';
-  ctx.lineWidth = 1.6;
+  if (G.weather !== 'rain' && G.weather !== 'storm') return;
+  const stormy = G.weather === 'storm';
+  ctx.strokeStyle = stormy ? 'rgba(205,232,255,0.46)' : 'rgba(190,220,245,0.5)';
+  ctx.lineWidth = stormy ? 1.8 : 1.6;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  for (let i = 0; i < 130; i++) {
-    const x = ((i * 173 + G.t * 260) % (W + 80)) - 40;
-    const y = ((i * 241 + G.t * 640) % (SURFACE_Y + 30)) - 20;
+  const drops = stormy ? 240 : 130;
+  for (let i = 0; i < drops; i++) {
+    const x = ((i * 173 + G.t * (stormy ? 520 : 260)) % (W + 120)) - 60;
+    const y = ((i * 241 + G.t * (stormy ? 880 : 640)) % (SURFACE_Y + 30)) - 20;
     ctx.moveTo(x, y);
-    ctx.lineTo(x - 5, y + 17);
+    ctx.lineTo(x - (stormy ? 13 : 5), y + (stormy ? 24 : 17));
   }
   ctx.stroke();
+  // Wind-blown spray skimming the surface in a storm.
+  if (stormy) {
+    ctx.strokeStyle = 'rgba(235,248,255,0.5)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 22; i++) {
+      const x = 350 + ((i * 149 + Math.floor(G.t * 3) * 61) % (W - 420));
+      const y = SURFACE_Y - 4 - ((i * 29) % 14);
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 26, y - 7, x + 54, y - 2);
+    }
+    ctx.stroke();
+  }
   // Dimples where drops land.
   ctx.strokeStyle = 'rgba(220,242,255,0.45)';
   ctx.lineWidth = 1.3;

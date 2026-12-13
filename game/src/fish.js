@@ -72,7 +72,10 @@ function temptation(G, fish) {
   const depthFit = baitDepth >= lo - 0.7 && baitDepth <= hi + 0.7 ? 1 : 0.12;
   const baitFit = clamp(1.15 - fish.sp.rarityTier * 0.32 + G.upgrades.bait * 0.34, 0.06, 1.3);
   const lampFit = isNight(G.hour) ? 0.45 + G.upgrades.lamp * 0.4 : 1;
-  const rainFit = G.weather === 'rain' ? 1.35 : 1;
+  const rainFit = G.weather === 'storm' ? 1.7 : G.weather === 'rain' ? 1.35 : 1;
+  // The boss is not tempted like other fish: in its storm it charges
+  // almost any bait that lands in open water, depth be damned.
+  if (fish.boss) return 2.6 * nearFit;
   const nearFit = clamp(1.25 - dist(fish.x, fish.y, G.bait.x, G.bait.y) / 900, 0.25, 1.2);
   return depthFit * baitFit * lampFit * rainFit * nearFit;
 }
