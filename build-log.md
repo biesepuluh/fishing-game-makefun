@@ -45,3 +45,32 @@ all in a new `events` module wired through the existing loop:
   with headless Chrome at 1280×720, re-verified with `node --check`, a
   console-error sweep of all four scenes plus live play, and a dossier
   rebuild inside the kit caps.
+
+## v3 — Lantern Night Festival + sunken relic (14 Dec 2026)
+
+Rounds 2–3 placed outside the paid places, so v3 adds two headline
+systems that read instantly on the cover and play through the existing
+cast/reel loop:
+
+- **Lantern Night Festival** (`F`, or auto-lit at dusk, 90 s + cooldown):
+  two sagging strings of glowing paper lanterns, fireworks over the
+  mountains, floating lanterns with reflections, +50% coins on every
+  catch, bolder fish — and the new tenth species, the legendary
+  **Golden Koi** (gold, vermilion festival patches, pearl spots,
+  streaming whiskers), which only swims while the lanterns burn and
+  circles back if landed. Festival timer/coin bonus ride in a HUD pill.
+- **Sunken relic treasure**: a glowing, name-and-value-labelled chest
+  (Sunken Crown → Pirate Chest → Jade Relic → Pearl Vault → Golden
+  Idol) rests on the lake bed. A deep cast (>7.2 m) over its glow snags
+  it into a dedicated winch fight — hold to haul, release when it
+  snags on the rocks, tension/slack can crash it back to the bed.
+  Opening pays 550–950 coins (+50% during the festival) and +120
+  tournament points; a new relic respawns after 45 s.
+- Also fixed a latent boss-temptation bug (`nearFit` used before its
+  declaration in `fish.js`).
+- Screenshots restaged: cover = Golden Koi breaching under lanterns and
+  fireworks with the Sunken Crown glowing below (`?shot=catch&seed=1`);
+  reel = winching the Crown up, snagged, tension in the red
+  (`?shot=reel&seed=1`); journal now lists all 10 species; dawn cast
+  advertises both systems in its HUD pills. Verified with
+  `node --check` on every module.

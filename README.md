@@ -8,7 +8,7 @@ A cozy cross-section fishing game for the browser, built for the make.fun bounty
 [Make the best fishing game](https://make.fun/bounty/best-fishing-game-20261213-1200).
 You fish from a wooden dock while the whole lake is visible at once: sunset sky,
 mountains and pine shore above the waterline; god rays, swaying plants, coral and
-nine species of fish below it. Plain canvas 2D and ES modules — no libraries, no
+ten species of fish below it. Plain canvas 2D and ES modules — no libraries, no
 network, works fully offline.
 
 ## How to play
@@ -28,16 +28,26 @@ network, works fully offline.
   When the fish telegraphs and **surges**, release or the line snaps; let the line
   go slack too long and the hook shakes free. Strong fish leap out of the water
   near the surface.
-- **Panels & keys** — `J` catch journal, `B` tackle shop, `M` mute, `P`/`Esc`
-  pause, `R` restart the day.
+- **Lantern Night Festival** — press `F` (it also lights itself at dusk):
+  strings of glowing lanterns, fireworks over the mountains and floating
+  lanterns on the water for 90 seconds. Every catch pays **+50% coins**, fish
+  bite bolder, and the legendary **Golden Koi** rises to swim under the lights.
+- **Sunken relic** — a glowing treasure chest (Sunken Crown, Pirate Chest,
+  Jade Relic…) rests labelled on the lake bed. Cast deep, past ~7.5 m, right
+  over its glow to snag it, then **winch it up**: hold `SPACE` to haul, release
+  when it **snags** on the rocks or the tension maxes and it crashes back down.
+  Open it for 550–950 coins and a tournament swing; a new relic glints soon after.
+- **Panels & keys** — `F` festival, `J` catch journal, `B` tackle shop, `M` mute,
+  `P`/`Esc` pause, `R` restart the day.
 
 ## What's in the lake
 
-- **9 species** with distinct silhouettes, markings and behaviour: schooling
+- **10 species** with distinct silhouettes, markings and behaviour: schooling
   Bluegill and Rainbow Trout, bottom-hugging Catfish and armoured Sturgeon,
-  patched Koi, torpedo Northern Pike, the sunset-only **Golden Carp**, and the
-  glowing night-only **Moon Eel**. Each has a rarity tier, weight range, coin
-  value, depth band and active hours.
+  patched Koi, torpedo Northern Pike, the sunset-only **Golden Carp**, the
+  glowing night-only **Moon Eel**, and the festival-only **Golden Koi** — gold
+  with vermilion patches, pearl spots and streaming whiskers. Each has a rarity
+  tier, weight range, coin value, depth band and active hours.
 - **A living day** — dawn, noon, golden hour and a starry night roll by in about
   six minutes; weather shifts between clear, cloudy and light rain (rain makes
   perch bold and dimples the surface). Morning fog drifts over the water.
@@ -66,7 +76,9 @@ network, works fully offline.
 node serve.ts        # then open http://localhost:8080
 ```
 
-Screenshot scenes are deterministic: `?shot=catch|reel|journal|cast&seed=1`.
+Screenshot scenes are deterministic: `?shot=catch|reel|journal|cast&seed=1`
+(cover = Golden Koi breaching at the Lantern Night Festival, relic glowing
+below; reel = winching the Sunken Crown up against a red tension meter).
 
 ## Layout
 
@@ -75,4 +87,5 @@ Screenshot scenes are deterministic: `?shot=catch|reel|journal|cast&seed=1`.
 `reel` (the tension fight and boss phases), `events` (storm lightning, the
 Emberback boss, perfect-hook combo, daily tournament), `economy`
 (journal/shop/quests/save), `audio`, `input`, `render-sky`, `render-water`,
-`render-fish`, `hud`, `shots`, `main`.
+`render-fish`, `hud`, `shots`, `main`. The `events` module also owns the
+Lantern Night Festival and the sunken-relic winch fight.
