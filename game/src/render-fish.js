@@ -45,7 +45,7 @@ function drawBodyFish(ctx, sp, L, Hh, wag, phase, t) {
   ctx.rotate(wag);
   ctx.fillStyle = sp.fin;
   ctx.globalAlpha *= 0.92;
-  const tailLen = L * (sp.id === 'koi' || sp.id === 'goldencarp' ? 0.34 : 0.26);
+  const tailLen = L * (sp.id === 'koi' || sp.id === 'goldencarp' || sp.id === 'goldenkoi' ? 0.36 : 0.26);
   const tailH = Hh * (sp.id === 'bluegill' ? 0.62 : 0.78);
   ctx.beginPath();
   ctx.moveTo(2, 0);
@@ -79,9 +79,9 @@ function drawBodyFish(ctx, sp, L, Hh, wag, phase, t) {
   grad.addColorStop(0, sp.body);
   grad.addColorStop(0.55, sp.body);
   grad.addColorStop(1, sp.belly);
-  if (sp.id === 'goldencarp') {
-    ctx.shadowColor = 'rgba(255,190,60,0.85)';
-    ctx.shadowBlur = 26 + Math.sin(t * 3) * 7;
+  if (sp.id === 'goldencarp' || sp.id === 'goldenkoi') {
+    ctx.shadowColor = 'rgba(255,190,60,0.9)';
+    ctx.shadowBlur = 30 + Math.sin(t * 3) * 8;
   }
   bodyPath(ctx, sp, L, Hh);
   ctx.fillStyle = grad;
@@ -158,6 +158,22 @@ function drawPattern(ctx, sp, L, Hh, phase) {
     ctx.beginPath();
     ctx.ellipse(-L * 0.08, -Hh * 0.3, L * 0.09, Hh * 0.16, -0.3, 0, Math.PI * 2);
     ctx.fill();
+  } else if (sp.pattern === 'festival') {
+    // The Golden Koi: vermilion festival patches and pearl spots on gold.
+    ctx.fillStyle = sp.accent;
+    for (const [px, py, pr] of [[0.3, -0.16, 0.15], [0.02, 0.14, 0.19], [-0.24, -0.08, 0.14]]) {
+      ctx.beginPath();
+      ctx.ellipse(L * px, Hh * py, L * pr, Hh * pr * 1.5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,250,235,0.95)';
+    for (let i = 0; i < 14; i++) {
+      const x = -L * 0.34 + ((i * 43) % 100) / 100 * L * 0.8;
+      const y = -Hh * 0.38 + ((i * 59) % 100) / 100 * Hh * 0.76;
+      ctx.beginPath();
+      ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (sp.pattern === 'spots') {
     ctx.fillStyle = sp.accent;
     ctx.globalAlpha *= 0.8;
@@ -247,6 +263,17 @@ function drawHead(ctx, sp, L, Hh) {
       ctx.beginPath();
       ctx.moveTo(L * 0.46, Hh * dy);
       ctx.quadraticCurveTo(L * (0.46 + len * 0.6), Hh * (dy + lift * 0.4), L * (0.46 + len), Hh * (dy + lift));
+      ctx.stroke();
+    }
+  }
+  if (sp.id === 'goldenkoi') { // long festival whiskers, streaming gold
+    ctx.strokeStyle = 'rgba(255,170,60,0.95)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const lift of [-0.34, 0.3]) {
+      ctx.beginPath();
+      ctx.moveTo(L * 0.47, Hh * 0.04);
+      ctx.quadraticCurveTo(L * 0.62, Hh * lift * 0.5, L * 0.72, Hh * lift);
       ctx.stroke();
     }
   }

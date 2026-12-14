@@ -11,7 +11,8 @@ import { playBite, playNibble } from './audio.js';
 let nextFishId = 1;
 
 export function spawnFish(G, speciesId = null, atX = null) {
-  const active = SPECIES.filter((s) => speciesActiveAt(s, G.hour));
+  // The Golden Koi never spawns by chance — the festival summons it.
+  const active = SPECIES.filter((s) => s.id !== 'goldenkoi' && speciesActiveAt(s, G.hour));
   const sp = speciesId
     ? SPECIES.find((s) => s.id === speciesId)
     : weightedPick(active, G);
@@ -59,7 +60,8 @@ export function maintainPopulation(G) {
   // Fish whose hour has passed drift away and despawn off-screen.
   G.fishes = G.fishes.filter((f) =>
     f.state === 'hooked' || f.state === 'caught' ||
-    (speciesActiveAt(f.sp, G.hour) && f.x > 330 && f.x < W + 60));
+    ((speciesActiveAt(f.sp, G.hour) || (f.sp.id === 'goldenkoi' && G.festival?.active)) &&
+      f.x > 330 && f.x < W + 60));
   let guard = 0;
   while (G.fishes.length < target && guard++ < 20) spawnFish(G);
 }
@@ -73,11 +75,15 @@ function temptation(G, fish) {
   const baitFit = clamp(1.15 - fish.sp.rarityTier * 0.32 + G.upgrades.bait * 0.34, 0.06, 1.3);
   const lampFit = isNight(G.hour) ? 0.45 + G.upgrades.lamp * 0.4 : 1;
   const rainFit = G.weather === 'storm' ? 1.7 : G.weather === 'rain' ? 1.35 : 1;
+  const nearFit = clamp(1.25 - dist(fish.x, fish.y, G.bait.x, G.bait.y) / 900, 0.25, 1.2);
   // The boss is not tempted like other fish: in its storm it charges
   // almost any bait that lands in open water, depth be damned.
   if (fish.boss) return 2.6 * nearFit;
-  const nearFit = clamp(1.25 - dist(fish.x, fish.y, G.bait.x, G.bait.y) / 900, 0.25, 1.2);
-  return depthFit * baitFit * lampFit * rainFit * nearFit;
+  // Festival lanterns make the whole lake bold, and the Golden Koi
+  // circles the light looking for exactly your bait.
+  const festivalFit = G.festival?.active ? 1.4 : 1;
+  if (fish.sp.id === 'goldenkoi') return 2.2 * nearFit * festivalFit;
+  return depthFit * baitFit * lampFit * rainFit * nearFit * festivalFit;
 }
 
 export function updateFish(G, dt) {

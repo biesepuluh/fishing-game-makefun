@@ -10,7 +10,10 @@ import { drawFishIcon } from './render-fish.js';
 import { fishStamina, tensionFraction } from './reel.js';
 import { aimAngleDeg } from './cast.js';
 import { isMuted } from './audio.js';
-import { comboMultiplier, ensureEventState, tournamentStandings } from './events.js';
+import {
+  comboMultiplier, ensureEventState, festivalSecondsLeft, isFestival,
+  tournamentStandings, treasureDepthM,
+} from './events.js';
 
 const PANEL_BG = 'rgba(10,22,38,0.78)';
 const PANEL_EDGE = 'rgba(160,205,240,0.35)';
@@ -29,14 +32,16 @@ export function drawHud(ctx, G) {
   G.buttons = [];
   drawTopBar(ctx, G);
   drawQuestPill(ctx, G);
+  drawFestivalTreasurePills(ctx, G);
   drawEventPills(ctx, G);
   drawHookGradeFlash(ctx, G);
   drawHelpPanel(ctx, G);
   if (G.phase === 'idle') drawAimHint(ctx, G);
   if (G.phase === 'charge') drawPowerMeter(ctx, G);
-  if (G.phase === 'wait' || G.phase === 'bite' || (G.phase === 'fight' && !G.banner)) drawDepthGauge(ctx, G);
+  if (G.phase === 'wait' || G.phase === 'bite' || G.phase === 'treasure' || (G.phase === 'fight' && !G.banner)) drawDepthGauge(ctx, G);
   if (G.phase === 'bite') drawBiteAlert(ctx, G);
   if (G.phase === 'fight') drawFightMeters(ctx, G);
+  if (G.phase === 'treasure') drawTreasureMeters(ctx, G);
   if (G.banner && G.t < G.banner.until) drawBanner(ctx, G);
   if (G.toast && G.t < G.toast.until) drawToast(ctx, G);
   if (G.panel) drawJournalShopPanel(ctx, G);
@@ -96,6 +101,74 @@ function drawQuestPill(ctx, G) {
   drawText(ctx, text, 54, 86, 18, G.quest.done ? '#9fe8a8' : '#eaf4ff');
 }
 
+// Festival timer and the sunken relic's whereabouts: the two v3
+// systems, always readable under the quest pill.
+function drawFestivalTreasurePills(ctx, G) {
+  if (G.panel) return;
+  const festText = isFestival(G)
+    ? `🏮 LANTERN FESTIVAL ${Math.ceil(festivalSecondsLeft(G))}s · coins +50% · Golden Koi!`
+    : '🏮 Press F — Lantern Night Festival';
+  pill(ctx, 14, 112, festText.length * 9.4 + 36, 38);
+  if (isFestival(G)) {
+    ctx.strokeStyle = 'rgba(255,154,60,0.9)';
+    ctx.lineWidth = 2.2;
+    roundRect(ctx, 14, 112, festText.length * 9.4 + 36, 38, 19);
+    ctx.stroke();
+  }
+  drawText(ctx, festText, 32, 132, 17.5, isFestival(G) ? '#ffd9a8' : '#cfe4f4');
+  const tr = G.treasure;
+  if (tr && tr.state !== 'opened') {
+    const trText = tr.state === 'hooked'
+      ? `💎 WINCHING THE ${tr.name.toUpperCase()}!`
+      : `💎 ${tr.name} on the bed · cast ${treasureDepthM(G)} m deep over its glow`;
+    pill(ctx, 14, 158, trText.length * 9.4 + 36, 38);
+    ctx.strokeStyle = 'rgba(255,214,90,0.75)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, 14, 158, trText.length * 9.4 + 36, 38, 19);
+    ctx.stroke();
+    drawText(ctx, trText, 32, 178, 17.5, '#ffe9a8');
+  }
+}
+
+// The relic winch: chest progress up the water column plus the same
+// tension language as the fish fight — ease off when it snags.
+function drawTreasureMeters(ctx, G) {
+  const tr = G.treasure;
+  const x = W / 2 - 280;
+  const wdt = 560;
+  drawOutlinedText(ctx, `💎 ${tr.name.toUpperCase()} · ${tr.value} coins`, W / 2, 590, 27, '#ffd65a');
+  roundRect(ctx, x, 606, wdt, 18, 9);
+  ctx.fillStyle = 'rgba(10,22,38,0.85)';
+  ctx.fill();
+  const grad = ctx.createLinearGradient(x, 0, x + wdt, 0);
+  grad.addColorStop(0, '#f07a2e');
+  grad.addColorStop(1, '#ffd65a');
+  roundRect(ctx, x + 2, 608, (wdt - 4) * clamp(tr.progress, 0, 1), 14, 7);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  drawText(ctx, `WINCH ${Math.round(tr.progress * 100)}%`, x + 14, 616, 15, '#0a1626', 'left', 900);
+  const y = 638;
+  const frac = clamp(tr.tension / 100, 0, 1);
+  roundRect(ctx, x, y, wdt, 34, 17);
+  ctx.fillStyle = 'rgba(10,22,38,0.85)';
+  ctx.fill();
+  roundRect(ctx, x + 4, y + 4, (wdt - 8) * frac, 26, 13);
+  ctx.fillStyle = frac < 0.55 ? '#57d977' : frac < 0.8 ? '#ffd65a' : '#ff5a4a';
+  ctx.fill();
+  drawText(ctx, 'TENSION', x + 18, y + 18, 18, '#0a1626', 'left', 900);
+  if (frac > 0.8) drawText(ctx, 'IT WILL CRASH BACK!', x + wdt - 18, y + 18, 18, '#ffffff', 'right', 900);
+  if (G.banner && G.t < G.banner.until) {
+    // banner owns the centre
+  } else if (tr.surgeState === 'telegraph') {
+    drawOutlinedText(ctx, 'It is about to snag on the rocks…', W / 2, 150, 34, '#ffb36b');
+  } else if (tr.surgeState === 'snag') {
+    const flash = Math.sin(G.t * 14) > 0;
+    drawOutlinedText(ctx, 'SNAGGED! RELEASE!', W / 2, 150, 44, flash ? '#ff5a4a' : '#ffd65a');
+  } else {
+    drawOutlinedText(ctx, 'Hold SPACE to winch it up!', W / 2, 150, 32, 'rgba(255,255,255,0.95)');
+  }
+}
+
 // Combo streak and tournament standing: the two scores that make
 // every cast matter beyond the fish on the line.
 function drawEventPills(ctx, G) {
@@ -137,12 +210,13 @@ function drawHookGradeFlash(ctx, G) {
 
 function drawHelpPanel(ctx, G) {
   const lines = {
-    idle: ['Hold SPACE / click — charge cast', 'J journal · B shop · M mute · P pause'],
+    idle: ['Hold SPACE / click — charge cast', 'F festival · J journal · B shop · P pause'],
     charge: ['Release to cast!'],
     cast: ['Nice arc…'],
-    wait: ['W/S — bait depth', 'SPACE — reel in empty'],
+    wait: ['W/S — bait depth (deep = relic!)', 'SPACE — reel in empty'],
     bite: ['NOW! Press SPACE to hook!'],
     fight: ['Hold SPACE — reel in', 'Release when it SURGES!'],
+    treasure: ['Hold SPACE — winch the relic', 'Release when it SNAGS!'],
     caught: ['What a catch!'],
   }[G.phase] || [];
   if (!lines.length || G.panel) return;
@@ -190,7 +264,8 @@ function drawDepthGauge(ctx, G) {
   ctx.fillStyle = 'rgba(120,190,240,0.35)';
   roundRect(ctx, x + 37, top, 12, bottom - top, 6);
   ctx.fill();
-  const focusY = G.phase === 'fight' && G.hooked ? G.hooked.y : G.bait.y;
+  const focusY = G.phase === 'fight' && G.hooked ? G.hooked.y
+    : G.phase === 'treasure' && G.treasure ? G.treasure.y : G.bait.y;
   const frac = clamp(yToDepth(focusY) / 9, 0, 1);
   const markerY = top + frac * (bottom - top);
   ctx.fillStyle = '#ffd65a';
@@ -201,7 +276,9 @@ function drawDepthGauge(ctx, G) {
   ctx.lineWidth = 2;
   ctx.stroke();
   drawText(ctx, `${yToDepth(focusY).toFixed(1)} m`, x + 43, bottom + 8, 18, '#ffffff', 'center');
-  if (G.phase !== 'fight') {
+  if (G.phase === 'treasure') {
+    drawText(ctx, '💎 relic', x + 43, top - 52, 15, '#ffe9a8', 'center');
+  } else if (G.phase !== 'fight') {
     pill(ctx, W / 2 - 230, 640, 460, 48);
     drawText(ctx, `${baitName(G)} at ${G.bait.targetDepthM.toFixed(1)} m — W/S to adjust`, W / 2, 665, 20, '#ffffff', 'center');
   } else {
@@ -361,7 +438,7 @@ export function drawJournalShopPanel(ctx, G) {
   drawJournalRows(ctx, G, x + 30, y + 104, 500);
   drawShopRows(ctx, G, x + 566, y + 104, wdt - 596);
   drawTournamentStrip(ctx, G, x + 30, y + hgt - 66, wdt - 60);
-  drawText(ctx, 'Golden Carp at sunset · Moon Eel at night · Emberback only in a storm · J/B/Esc to close', W / 2, y + hgt - 22, 16.5, '#8fb8d8', 'center');
+  drawText(ctx, 'Golden Koi at the festival (F) · Emberback in a storm · relic deep on the bed · J/B/Esc to close', W / 2, y + hgt - 22, 16.5, '#8fb8d8', 'center');
 }
 
 // The day's tournament board, under the journal: five anglers, one
@@ -385,21 +462,21 @@ function drawTournamentStrip(ctx, G, x, y, wdt) {
 
 function drawJournalRows(ctx, G, x, y, wdt) {
   SPECIES.forEach((sp, i) => {
-    const rowY = y + i * 50;
+    const rowY = y + i * 44;
     const entry = G.journal[sp.id];
     const found = entry && entry.count > 0;
-    roundRect(ctx, x, rowY, wdt, 44, 10);
+    roundRect(ctx, x, rowY, wdt, 39, 10);
     ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.09)';
     ctx.fill();
-    drawFishIcon(ctx, sp, x + 58, rowY + 22, Math.min(0.62, 92 / sp.len), found);
-    drawText(ctx, found ? sp.name : '???', x + 122, rowY + 15, 20, found ? '#ffffff' : '#7a94ac');
-    drawText(ctx, sp.rarity, x + 122, rowY + 33, 15, RARITY_COLORS[sp.rarityTier]);
+    drawFishIcon(ctx, sp, x + 58, rowY + 20, Math.min(0.56, 88 / sp.len), found);
+    drawText(ctx, found ? sp.name : '???', x + 122, rowY + 13, 19, found ? '#ffffff' : '#7a94ac');
+    drawText(ctx, sp.rarity, x + 122, rowY + 29, 14, RARITY_COLORS[sp.rarityTier]);
     if (found) {
-      drawText(ctx, `×${entry.count}`, x + wdt - 146, rowY + 22, 20, '#dff2ff', 'right');
-      drawText(ctx, `best ${entry.best.toFixed(1)} kg`, x + wdt - 16, rowY + 22, 18, '#ffe9a8', 'right');
+      drawText(ctx, `×${entry.count}`, x + wdt - 146, rowY + 20, 19, '#dff2ff', 'right');
+      drawText(ctx, `best ${entry.best.toFixed(1)} kg`, x + wdt - 16, rowY + 20, 17, '#ffe9a8', 'right');
     } else {
-      drawText(ctx, '?', x + 58, rowY + 22, 24, '#5a7a96', 'center', 900);
-      drawText(ctx, sp.blurb, x + 196, rowY + 22, 13.5, '#8fb8d8');
+      drawText(ctx, '?', x + 58, rowY + 20, 22, '#5a7a96', 'center', 900);
+      drawText(ctx, sp.blurb, x + 196, rowY + 20, 13, '#8fb8d8');
     }
   });
 }

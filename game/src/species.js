@@ -1,7 +1,8 @@
-// The nine fish of the lake. Each species has its own silhouette, colours,
+// The ten fish of the lake. Each species has its own silhouette, colours,
 // depth band, active hours, behaviour and coin value. Rare fish only show
 // up at their special time of day: the Golden Carp at sunset, the Moon Eel
-// deep in the night.
+// deep in the night, and the Golden Koi only while the Lantern Night
+// Festival is lit.
 
 export const SPECIES = [
   {
@@ -66,6 +67,13 @@ export const SPECIES = [
     depthM: [4.5, 8.5], hours: [20.5, 28.5], behaviour: 'loner',
     body: '#3a4a8a', belly: '#a8c8f0', fin: '#5a7ac8', pattern: 'glow', accent: '#bfe8ff',
     blurb: 'Glows like moonlight. Night + lamp only.',
+  },
+  {
+    id: 'goldenkoi', name: 'Golden Koi', rarity: 'Mythic', rarityTier: 5,
+    len: 134, tall: 0.44, weightKg: [5.0, 14.0], coins: 1200, strength: 1.3,
+    depthM: [0.6, 3.2], hours: [19.5, 23.8], behaviour: 'loner',
+    body: '#ffc93c', belly: '#fff3c8', fin: '#ff8a3c', pattern: 'festival', accent: '#d94f30',
+    blurb: 'The festival legend. Only swims under the lanterns (F).',
   },
 ];
 

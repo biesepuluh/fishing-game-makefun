@@ -2,7 +2,7 @@
 // rays, swaying plants, coral and rocks, the wavy surface with sun
 // glitter, the bobber and bait, rain rings, morning fog and particles.
 
-import { clamp, css, FLOOR_Y, H, makeRng, mixRgb, SURFACE_Y, W } from './config.js';
+import { clamp, css, drawOutlinedText, FLOOR_Y, H, makeRng, mixRgb, roundRect, SURFACE_Y, W } from './config.js';
 import { moonPosition, sunPosition } from './world.js';
 import { drawBaitWorm } from './render-sky.js';
 
@@ -168,24 +168,86 @@ function drawPlantsAndCoral(ctx, G, pal) {
     }
     ctx.globalAlpha = 1;
   }
-  // A sunken treasure chest, for the divers among us.
-  drawChest(ctx, 1092, FLOOR_Y + 6, pal);
+  drawTreasureChest(ctx, G, pal);
 }
 
-function drawChest(ctx, x, y, pal) {
-  const wood = css(mixRgb([110, 74, 40], pal.water[1], 0.3 + pal.dark * 0.3));
+// The sunken relic: a glowing chest on the lake bed with its name and
+// value labelled, gold spilling from the lid. Cast deep over the glow
+// to snag it, then winch it up (see events.js). While it is being
+// winched it swings up through the water trailing bubbles.
+function drawTreasureChest(ctx, G, pal) {
+  const tr = G.treasure;
+  if (!tr || tr.state === 'opened') return;
+  const x = tr.x;
+  const y = tr.y + 26; // chest base sits on the bed when sunk
+  const pulse = 0.7 + Math.sin(G.t * 3.2) * 0.3;
+  // Treasure glow so the target reads from across the lake.
+  const glow = ctx.createRadialGradient(x, y - 22, 4, x, y - 22, 96);
+  glow.addColorStop(0, `rgba(255,205,80,${(0.5 * pulse).toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(255,205,80,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y - 22, 96, 0, Math.PI * 2);
+  ctx.fill();
+  if (tr.state === 'sunk') {
+    ctx.strokeStyle = `rgba(255,214,90,${(0.75 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 58 + Math.sin(G.t * 2.4) * 5, 13, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Chest body, domed lid, gold bands and a fat lock.
+  const wood = css(mixRgb([128, 84, 42], pal.water[1], 0.18 + pal.dark * 0.25));
+  const woodDark = css(mixRgb([92, 58, 30], pal.water[1], 0.2 + pal.dark * 0.25));
+  ctx.fillStyle = woodDark;
+  roundRect(ctx, x - 42, y - 34, 84, 36, 6);
+  ctx.fill();
   ctx.fillStyle = wood;
-  ctx.fillRect(x - 30, y - 24, 60, 24);
   ctx.beginPath();
-  ctx.ellipse(x, y - 24, 30, 13, 0, Math.PI, 0);
+  ctx.ellipse(x, y - 34, 42, 20, 0, Math.PI, 0);
   ctx.fill();
-  ctx.fillStyle = '#c8a84a';
-  ctx.fillRect(x - 30, y - 26, 60, 4);
-  ctx.fillRect(x - 5, y - 30, 10, 15);
-  ctx.fillStyle = '#ffe9a8';
+  ctx.fillStyle = '#f2c94c';
+  ctx.fillRect(x - 42, y - 37, 84, 6);
+  ctx.fillRect(x - 30, y - 52, 8, 54);
+  ctx.fillRect(x + 22, y - 52, 8, 54);
+  roundRect(ctx, x - 10, y - 40, 20, 24, 4);
+  ctx.fillStyle = '#ffd65a';
+  ctx.fill();
+  ctx.strokeStyle = '#8a5f00';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.fillStyle = '#5d3d00';
   ctx.beginPath();
-  ctx.arc(x, y - 21, 3.4, 0, Math.PI * 2);
+  ctx.arc(x, y - 30, 4.4, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillRect(x - 2, y - 30, 4, 8);
+  // Gold coins and gems spilling around the base.
+  for (let i = 0; i < 12; i++) {
+    const cx = x - 46 + ((i * 37) % 92);
+    const cy = y + 1 - ((i * 13) % 7);
+    ctx.fillStyle = i % 4 === 0 ? '#7fe8ff' : '#ffd65a';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 5.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Rising sparkle bubbles mark the spot from the surface.
+  ctx.strokeStyle = 'rgba(255,230,150,0.8)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 5; i++) {
+    const rise = (G.t * 34 + i * 47) % 190;
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(G.t * 2 + i * 2.1) * 12, y - 56 - rise, 2.4 + (i % 3), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Name + value label, readable at thumbnail size.
+  const label = `💎 ${tr.name.toUpperCase()} · ${tr.value} coins`;
+  roundRect(ctx, x - 118, y - 104, 236, 34, 17);
+  ctx.fillStyle = 'rgba(10,22,38,0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,214,90,0.85)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawOutlinedText(ctx, label, x, y - 86, 17.5, '#ffd65a');
 }
 
 function drawAmbientBubbles(ctx, G) {
@@ -254,6 +316,33 @@ export function drawSurface(ctx, G, pal) {
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
+
+  // Festival floating lanterns drifting on the surface, reflections
+  // shimmering down into the water.
+  if (G.festival?.active) {
+    const colors = ['#ff9a3c', '#ff5a6a', '#ffd65a', '#ff7ac8'];
+    for (let i = 0; i < 9; i++) {
+      const x = 430 + i * 96 + Math.sin(G.t * 0.5 + i * 1.9) * 14;
+      const y = SURFACE_Y + 2 + Math.sin(G.t * 1.8 + i * 2.3) * 2.6;
+      const glow = ctx.createRadialGradient(x, y, 2, x, y, 44);
+      glow.addColorStop(0, 'rgba(255,190,90,0.5)');
+      glow.addColorStop(1, 'rgba(255,190,90,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 12, 44, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.beginPath();
+      ctx.ellipse(x, y - 6, 13, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,243,200,0.95)';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 7, 6, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5d2a14';
+      ctx.fillRect(x - 9, y + 2, 18, 4);
+    }
+  }
 
   // Expanding ripples.
   for (const ripple of G.ripples) {

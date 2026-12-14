@@ -21,6 +21,101 @@ export function drawSky(ctx, G, pal) {
   drawLightning(ctx, G);
   drawMountains(ctx, pal);
   drawBirds(ctx, G, pal);
+  if (G.festival?.active) {
+    drawFireworks(ctx, G);
+    drawLanternStrings(ctx, G);
+  }
+}
+
+// Lantern Night Festival: two sagging strings of glowing paper
+// lanterns strung from the dock across the far shore.
+const LANTERN_COLORS = ['#ff9a3c', '#ff5a6a', '#ffd65a', '#ff7ac8', '#7fe8c8'];
+function drawLanternStrings(ctx, G) {
+  const strings = [
+    { x0: 318, y0: 196, x1: W + 10, y1: 168, sag: 52, n: 15 },
+    { x0: -10, y0: 74, x1: 760, y1: 58, sag: 34, n: 11 },
+  ];
+  for (const s of strings) {
+    ctx.strokeStyle = 'rgba(30,24,20,0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const k = i / 24;
+      const x = lerp(s.x0, s.x1, k);
+      const y = lerp(s.y0, s.y1, k) + Math.sin(k * Math.PI) * s.sag;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    for (let i = 0; i < s.n; i++) {
+      const k = (i + 0.5) / s.n;
+      const x = lerp(s.x0, s.x1, k);
+      const y = lerp(s.y0, s.y1, k) + Math.sin(k * Math.PI) * s.sag + 16 +
+        Math.sin(G.t * 1.7 + i * 1.3) * 2.5;
+      const color = LANTERN_COLORS[i % LANTERN_COLORS.length];
+      const glow = ctx.createRadialGradient(x, y, 2, x, y, 34);
+      glow.addColorStop(0, 'rgba(255,190,90,0.55)');
+      glow.addColorStop(1, 'rgba(255,190,90,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 11, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,40,20,0.65)';
+      ctx.lineWidth = 1.4;
+      for (const dx of [-6, 0, 6]) {
+        ctx.beginPath();
+        ctx.moveTo(x + dx, y - 13);
+        ctx.quadraticCurveTo(x + dx * 1.35, y, x + dx, y + 13);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#5d2a14';
+      ctx.fillRect(x - 5, y - 17, 10, 4);
+      ctx.fillRect(x - 5, y + 13, 10, 4);
+      ctx.strokeStyle = '#ffd65a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 17);
+      ctx.lineTo(x + Math.sin(G.t * 2.2 + i) * 3, y + 27);
+      ctx.stroke();
+    }
+  }
+}
+
+// Firework bursts over the mountains, expanding and fading.
+function drawFireworks(ctx, G) {
+  for (const fw of G.festival.fireworks) {
+    const k = fw.t / fw.dur;
+    const radius = 14 + k * 86;
+    const alpha = (1 - k) * 0.95;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = fw.color;
+    ctx.fillStyle = fw.color;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {
+      const a = fw.seed + (i / 22) * Math.PI * 2;
+      const x1 = fw.x + Math.cos(a) * radius * 0.55;
+      const y1 = fw.y + Math.sin(a) * radius * 0.55 + k * k * 22;
+      const x2 = fw.x + Math.cos(a) * radius;
+      const y2 = fw.y + Math.sin(a) * radius + k * k * 30;
+      ctx.lineWidth = 2.6 * (1 - k) + 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x2, y2, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(fw.x, fw.y + k * k * 26, 3.2 * (1 - k) + 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawStars(ctx, G, alpha) {
@@ -398,8 +493,9 @@ function drawRodAndLine(ctx, G) {
   // The line, sagging when slack and bar-taut under tension.
   const target = lineTarget(G, tip);
   if (!target) return;
-  const frac = G.phase === 'fight' || G.phase === 'caught' ? tensionFraction(G) : 0;
-  const sag = G.phase === 'fight' || G.phase === 'caught'
+  const frac = G.phase === 'fight' || G.phase === 'caught' ? tensionFraction(G)
+    : G.phase === 'treasure' ? (G.treasure?.tension ?? 0) / 100 : 0;
+  const sag = G.phase === 'fight' || G.phase === 'caught' || G.phase === 'treasure'
     ? lerp(38, 1, Math.min(1, frac * 1.5))
     : G.phase === 'wait' || G.phase === 'bite' ? 30 : 10;
   ctx.strokeStyle = 'rgba(245,250,255,0.95)';
@@ -418,6 +514,9 @@ function lineTarget(G, tip) {
   if (G.phase === 'caught' && G.caughtFish) {
     const f = G.caughtFish;
     return { x: f.x + f.dir * f.sp.len * 0.48 * f.scale, y: f.y };
+  }
+  if (G.phase === 'treasure' && G.treasure) {
+    return { x: G.treasure.x, y: G.treasure.y - 34 };
   }
   if (G.phase === 'cast' || G.phase === 'wait' || G.phase === 'bite') {
     return { x: G.bait.x, y: G.phase === 'cast' ? G.bait.y : SURFACE_Y + (G.bobberDip || 0) * 7 };

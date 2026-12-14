@@ -1,5 +1,6 @@
 // Golden Hour Reel — boot, game state, the main loop and phase
-// orchestration: aim, charge, cast, wait, bite, fight, caught.
+// orchestration: aim, charge, cast, wait, bite, fight, caught, plus
+// the treasure winch. F lights the Lantern Night Festival.
 // ?shot=catch|reel|journal|cast&seed=1 stages a deterministic scene
 // for screenshots instead of running live play.
 
@@ -15,8 +16,10 @@ import { startFight, tensionFraction, updateFight } from './reel.js';
 import { buyUpgrade, loadProgress, newQuest, recordCatch, saveProgress } from './economy.js';
 import { initAudio, isMuted, playBossSting, playCatch, playCoin, playEscape, playPerfectHook, playSnap, playSplash, setMuted } from './audio.js';
 import {
-  awardTournamentCatch, breakCombo, comboMultiplier, ensureEventState,
-  gradeHookStrike, noteBossDefeated, noteBossEscaped, resetTournament, updateEvents,
+  awardTournamentCatch, breakCombo, checkTreasureSnag, comboMultiplier,
+  ensureEventState, gradeHookStrike, isFestival, noteBossDefeated,
+  noteBossEscaped, openTreasure, resetTournament, startFestival,
+  updateEvents, updateTreasureFight,
 } from './events.js';
 import { attachInput } from './input.js';
 import { drawDanglingBait, drawDockAndAngler, drawSky } from './render-sky.js';
@@ -154,16 +157,22 @@ function landFish() {
   }
   const tourney = awardTournamentCatch(G, fish.sp, weightKg, Boolean(fish.boss));
   if (fish.boss) noteBossDefeated(G);
-  const totalCoins = result.coins + comboBonus;
+  // Festival lanterns pay half again on every catch landed under them.
+  const festivalBonus = isFestival(G) ? Math.round((result.coins + comboBonus) * 0.5) : 0;
+  if (festivalBonus > 0) {
+    G.coins += festivalBonus;
+    G.dayCoins += festivalBonus;
+  }
+  const totalCoins = result.coins + comboBonus + festivalBonus;
   G.phase = 'caught';
   G.caughtFish = fish;
   G.caughtT = 0;
   fish.state = 'caught';
   fish.leap = { t: 0, dur: 1.15, fromX: fish.x, fromY: fish.y };
   G.banner = {
-    title: fish.boss ? '⚡ BOSS LANDED!' : `${fish.sp.name.toUpperCase()}!`,
+    title: fish.boss ? '⚡ BOSS LANDED!' : fish.sp.id === 'goldenkoi' ? '🏮 GOLDEN KOI!' : `${fish.sp.name.toUpperCase()}!`,
     sub: `${weightKg.toFixed(1)} kg · +${totalCoins} coins` +
-      (comboBonus > 0 ? ` (combo x${mult.toFixed(2)})` : '') +
+      (festivalBonus > 0 ? ' (festival +50%)' : comboBonus > 0 ? ` (combo x${mult.toFixed(2)})` : '') +
       ` · ${fish.sp.rarity} · 🏆 +${tourney.points} pts (#${tourney.rank})` +
       (result.isNew && !fish.boss ? ' · NEW in journal!' : result.isRecord && !fish.boss ? ' · personal best!' : ''),
     color: fish.boss ? '#ffb36b' : ['#dff2ff', '#9fe8a8', '#8fd0ff', '#d8a8ff', '#ffc93c', '#9fe8ff'][fish.sp.rarityTier],
@@ -194,6 +203,31 @@ function loseFish(reason) {
     playEscape();
     G.toast = { text: 'It shook the hook — keep some tension on!', until: G.t + 3.4 };
     announce('The fish escaped.');
+  }
+}
+
+function treasureOutcome(outcome) {
+  if (outcome === 'opened') {
+    const result = openTreasure(G);
+    G.phase = 'idle';
+    G.banner = {
+      title: `💎 ${result.name.toUpperCase()} OPENED!`,
+      sub: `+${result.coins} coins${result.festival ? ' (festival +50%)' : ''} · 🏆 +120 pts (#${result.rank}) · new relic soon`,
+      color: '#ffd65a',
+      start: G.t,
+      until: G.t + 3.6,
+    };
+    spawnSplash(G, 452, SURFACE_Y, 1.5);
+    spawnSparkles(G, 452, SURFACE_Y - 70, 36);
+    playSplash(true);
+    playCatch(true);
+    setTimeout(() => playCoin(), 300);
+    announce(`You winched up the ${result.name} for ${result.coins} coins.`);
+  } else if (outcome === 'dropped') {
+    G.phase = 'idle';
+    playSnap();
+    G.toast = { text: '💎 The relic crashed back to the lake bed — cast deep and try again!', until: G.t + 3.6 };
+    announce('The relic dropped back to the lake bed.');
   }
 }
 
@@ -252,7 +286,10 @@ const input = attachInput(canvas, {
   },
   onKey(code) {
     initAudio();
-    if (code === 'KeyJ') handleButton('journal');
+    if (code === 'KeyF') {
+      if (startFestival(G, true)) announce('Lantern Night Festival! The Golden Koi is swimming and coins pay +50%.');
+    }
+    else if (code === 'KeyJ') handleButton('journal');
     else if (code === 'KeyB') handleButton('shop');
     else if (code === 'KeyM') handleButton('mute');
     else if (code === 'KeyP') handleButton('pause');
@@ -285,6 +322,15 @@ function update(dt) {
   } else if (G.phase === 'wait') {
     updateBaitDepth(G, dt, input.depthInput());
     if (rnd() < dt * 0.5) spawnRipple(G, G.bait.x);
+    // A deep bait over the relic's glow snags the chest instead.
+    if (checkTreasureSnag(G, dt)) {
+      playHook();
+      announce(`Hooked the ${G.treasure.name}! Hold to winch, release when it snags.`);
+    }
+  } else if (G.phase === 'treasure') {
+    const outcome = updateTreasureFight(G, dt, G.holding);
+    if (outcome) treasureOutcome(outcome);
+    else if (rnd() < dt * 5) spawnRipple(G, G.treasure.x);
   } else if (G.phase === 'bite') {
     G.biteWindow -= dt;
     if (G.biteWindow <= 0) {
@@ -336,6 +382,9 @@ function updateRodBend(dt) {
   if (G.phase === 'fight' && G.hooked) {
     target = 0.35 + tensionFraction(G) * 0.75;
     G.bendTarget = G.hooked;
+  } else if (G.phase === 'treasure' && G.treasure) {
+    target = 0.4 + (G.treasure.tension / 100) * 0.65;
+    G.bendTarget = G.treasure;
   } else if (G.phase === 'caught' && G.caughtFish) {
     target = 0.55;
     G.bendTarget = G.caughtFish;
@@ -406,7 +455,7 @@ if (shotName) {
   };
   requestAnimationFrame(paint);
 } else {
-  announce('Golden Hour Reel. Hold Space to charge your cast, release to throw. Press J for the journal.');
+  announce('Golden Hour Reel. Hold Space to charge your cast, release to throw. Press F for the Lantern Night Festival, J for the journal.');
   let last = performance.now();
   const frame = (now) => {
     requestAnimationFrame(frame);
